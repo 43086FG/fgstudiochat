@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:,">
+<title>局域网聊天室</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: #fff;
+    color: #1f2329;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+  }
+  button { font: inherit; cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  /* ---------- 进入页 ---------- */
+  .join { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .join .card { width: 100%; max-width: 360px; }
+  .join h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: .5px; }
+  .join .sub { margin: 0 0 22px; color: #8a8f99; font-size: 14px; line-height: 1.6; }
+  .join input {
+    width: 100%; height: 46px; padding: 0 14px; margin-bottom: 12px;
+    font: inherit; font-size: 16px; color: inherit;
+    border: 1px solid #e6e7ea; border-radius: 10px; outline: none; background: #fff;
+  }
+  .join input:focus { border-color: #1668ff; }
+  .join button {
+    width: 100%; height: 46px; border: 0; border-radius: 10px;
+    background: #1f2329; color: #fff; font-size: 16px;
+  }
+  .tip { min-height: 18px; margin: 12px 0 0; font-size: 13px; color: #d93026; }
+
+  /* ---------- 聊天页 ---------- */
+  .chat { height: 100dvh; display: flex; flex-direction: column; background: #fff; }
+  .chat header {
+    flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    height: 54px; padding: 0 14px; border-bottom: 1px solid #eee;
+  }
+  .chat header .title {
+    flex: none; display: flex; align-items: center;
+    font-size: 16px; font-weight: 600; white-space: nowrap;
+  }
+  .online {
+    flex: none; padding: 2px 8px; border: 1px solid #e6e7ea; border-radius: 10px;
+    font-size: 12px; line-height: 18px; color: #5c626b; white-space: nowrap;
+  }
+  .status { width: 7px; height: 7px; margin-left: 8px; border-radius: 50%; background: #d6d6d6; }
+  .status.on { background: #22c55e; }
+  .status.off { background: #ef4444; }
+  .chat header .me {
+    flex: 1 1 auto; display: flex; align-items: center; justify-content: flex-end; gap: 4px;
+    min-width: 0; font-size: 13px; color: #8a8f99;
+  }
+  .chat header .me span { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat header .me button {
+    flex: none; min-height: 32px; padding: 4px 8px; border: 0; border-radius: 8px;
+    background: none; color: #1668ff; font-size: 13px;
+  }
+
+  .messages {
+    flex: 1; display: flex; flex-direction: column; gap: 14px;
+    padding: 14px; overflow-y: auto; overscroll-behavior: contain;
+  }
+  .msg { max-width: min(680px, 92%); align-self: flex-start; }
+  .msg.own { align-self: flex-end; }
+  .meta { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; font-size: 12px; color: #a2a6ad; }
+  .msg.own .meta { justify-content: flex-end; }
+  .meta .name { font-weight: 600; color: #5c626b; }
+  /* 消息气泡不参与系统选字，长按由自定义菜单接管 */
+  .msg { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .reply-hint {
+    margin-top: 5px; font-size: 11.5px; line-height: 1.5; color: #a2a6ad;
+    word-break: break-word; overflow-wrap: anywhere;
+  }
+  .msg.own .reply-hint { text-align: right; }
+  .reply-hint .who { color: #8a8f99; font-weight: 600; }
+  .body {
+    padding: 9px 12px; border-radius: 12px; background: #f5f6f8;
+    font-size: 15px; line-height: 1.55; word-break: break-word; overflow-wrap: anywhere;
+  }
+  .msg.own .body { background: #eaf1ff; }
+  .body .text { white-space: pre-wrap; }
+
+  /* AI 消息的 Markdown 渲染（只作用于 .md，普通消息保持纯文本） */
+  .body .text.md { white-space: normal; }
+  .body .text.md > :first-child { margin-top: 0; }
+  .body .text.md > :last-child { margin-bottom: 0; }
+  .body .text.md p { margin: 0 0 8px; }
+  .body .text.md ul, .body .text.md ol { margin: 6px 0; padding-left: 22px; }
+  .body .text.md li { margin: 2px 0; }
+  .body .text.md blockquote {
+    margin: 6px 0; padding: 2px 10px; border-left: 3px solid #e6e7ea; color: #5c626b;
+  }
+  .body .text.md code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px; background: #eef0f3; padding: 1px 5px; border-radius: 5px;
+  }
+  .body .text.md pre {
+    margin: 8px 0; padding: 10px; max-width: 100%; overflow-x: auto;
+    background: #f7f8fa; border: 1px solid #eceef1; border-radius: 8px;
+  }
+  .body .text.md pre code {
+    display: block; padding: 0; background: none; white-space: pre;
+    font-size: 12.5px; line-height: 1.5;
+  }
+  .body .text.md a { color: #1668ff; text-decoration: none; word-break: break-all; }
+  .body .text.md strong { font-weight: 600; }
+  .body.file { padding: 8px; background: #f7f8fa; }
+  .body.file .text { margin: 2px 2px 8px; white-space: pre-wrap; }
+  .file-media img, .file-media video {
+    display: block; max-width: 100%; max-height: 300px; border-radius: 10px;
+  }
+  .file-media video { background: #000; }
+  .file-media a { display: block; line-height: 0; }
+  .pdf-frame { width: 100%; height: 280px; border: 0; border-radius: 10px; background: #fff; }
+  .preview { position: relative; }
+  .preview-body {
+    margin: 0; padding: 10px 12px; border-radius: 10px; background: #fff;
+    border: 1px solid #eceef1; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+    max-height: 140px; overflow: hidden;
+  }
+  .preview.expanded .preview-body { max-height: 420px; overflow: auto; }
+  .preview .toggle {
+    margin-top: 6px; padding: 2px 0; border: 0; background: none; color: #1668ff; font-size: 12.5px;
+  }
+  .file-card {
+    display: flex; align-items: center; gap: 10px; padding: 4px;
+    text-decoration: none; color: inherit;
+  }
+  .file-card .badge {
+    flex: none; width: 40px; height: 40px; border-radius: 8px; border: 1px solid #e6e7ea; background: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10.5px; font-weight: 700; color: #8a8f99; text-transform: uppercase; overflow: hidden;
+  }
+  .file-card .info { min-width: 0; }
+  .file-card .fname { display: block; font-size: 14px; word-break: break-all; }
+  .file-card .fmeta { display: block; margin-top: 2px; font-size: 12px; color: #8a8f99; }
+  .actions {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin-top: 8px; font-size: 12px; color: #8a8f99;
+  }
+  .actions .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .actions a {
+    flex: none; padding: 5px 10px; border-radius: 8px; border: 1px solid #e2e5e9;
+    background: #fff; color: #1668ff; text-decoration: none; font-size: 12.5px;
+  }
+
+  .upload-bar { flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px 8px; font-size: 12px; color: #8a8f99; }
+  .upload-bar .track { flex: 1; height: 4px; border-radius: 2px; background: #eee; overflow: hidden; }
+  .upload-bar .track i { display: block; height: 100%; width: 0; background: #1668ff; transition: width .15s; }
+  .upload-bar .uptext { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .attach-preview {
+    flex: none; display: flex; align-items: center; gap: 8px;
+    margin: 0 10px 6px; padding: 6px 8px;
+    border: 1px solid #e6e7ea; border-radius: 10px; background: #fafbfc;
+  }
+  .attach-preview .chip-icon {
+    flex: none; width: 30px; height: 30px; border-radius: 6px; border: 1px solid #e6e7ea; background: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 700; color: #8a8f99; text-transform: uppercase; overflow: hidden;
+  }
+  .attach-preview .chip-info { flex: 1; min-width: 0; }
+  .attach-preview .chip-name {
+    display: block; font-size: 13px; color: #1f2329;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .attach-preview .chip-meta { display: block; font-size: 11.5px; color: #8a8f99; }
+  .attach-preview button {
+    flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px;
+    background: none; color: #8a8f99; font-size: 19px; line-height: 1;
+  }
+  .composer .send[disabled] { opacity: .55; }
+
+  /* ---------- 回复引用预览 ---------- */
+  .reply-preview {
+    flex: none; display: flex; align-items: center; gap: 8px;
+    margin: 0 10px 6px; padding: 6px 8px;
+    border: 1px solid #e6e7ea; border-left: 3px solid #1668ff; border-radius: 10px; background: #fafbfc;
+  }
+  .reply-preview .reply-info { flex: 1; min-width: 0; }
+  .reply-preview .reply-title { display: block; font-size: 12px; color: #5c626b; }
+  .reply-preview .reply-body {
+    display: block; margin-top: 2px; font-size: 12px; color: #a2a6ad;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .reply-preview button {
+    flex: none; width: 36px; height: 36px; border: 0; border-radius: 8px;
+    background: none; color: #8a8f99; font-size: 19px; line-height: 1;
+  }
+
+  /* ---------- 右键 / 长按菜单 ---------- */
+  .ctx-menu {
+    position: fixed; z-index: 60; min-width: 132px; padding: 4px;
+    border: 1px solid #e6e7ea; border-radius: 10px; background: #fff;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .12);
+  }
+  .ctx-menu button {
+    display: block; width: 100%; min-height: 44px; padding: 0 14px;
+    border: 0; border-radius: 8px; background: none; color: #1f2329;
+    font-size: 14px; text-align: left; white-space: nowrap;
+  }
+  .ctx-menu button:hover, .ctx-menu button:active { background: #f5f6f8; }
+
+  .composer {
+    flex: none; display: flex; align-items: flex-end; gap: 8px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid #eee; background: #fff;
+  }
+  .composer textarea {
+    flex: 1 1 auto; min-width: 0; min-height: 44px; max-height: 120px; padding: 11px 12px;
+    font: inherit; font-size: 16px; line-height: 1.35; color: inherit;
+    border: 1px solid #e6e7ea; border-radius: 10px; outline: none; resize: none; background: #fff;
+  }
+  .composer textarea:focus { border-color: #1668ff; }
+  .composer .attach {
+    flex: 0 0 auto; width: 44px; height: 44px; border: 1px solid #e6e7ea; border-radius: 10px;
+    background: #fff; color: #5c626b; font-size: 24px; line-height: 1;
+  }
+  .composer .send {
+    flex: 0 0 auto; width: 72px; height: 44px; border: 0; border-radius: 10px;
+    background: #1668ff; color: #fff; font-size: 15px;
+  }
+  .composer .attach:active, .composer .send:active { opacity: .85; }
+
+  /* ---------- 改名弹层 ---------- */
+  .modal {
+    position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+    padding: 24px; background: rgba(31, 35, 41, .28);
+  }
+  .modal-card {
+    width: 100%; max-width: 340px; padding: 20px; border-radius: 14px; background: #fff;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, .12);
+  }
+  .modal-card h2 { margin: 0 0 14px; font-size: 17px; }
+  .modal-card input {
+    width: 100%; height: 44px; padding: 0 12px; font: inherit; font-size: 16px; color: inherit;
+    border: 1px solid #e6e7ea; border-radius: 10px; outline: none;
+  }
+  .modal-card input:focus { border-color: #1668ff; }
+  .modal-card .tip { margin: 8px 0 0; }
+  .modal-actions { display: flex; gap: 10px; margin-top: 16px; }
+  .modal-actions button { flex: 1; height: 42px; border-radius: 10px; border: 0; font-size: 15px; }
+  .modal-actions .ghost { background: #f2f3f5; color: #444; }
+  .modal-actions .primary { background: #1668ff; color: #fff; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);
+    max-width: 82vw; padding: 10px 16px; border-radius: 10px;
+    background: #1f2329; color: #fff; font-size: 13px; line-height: 1.4;
+    opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 50;
+  }
+  .toast.show { opacity: 1; }
+
+  @media (max-width: 420px) {
+    .messages { padding: 10px; }
+    .msg { max-width: 96%; }
+    .composer { gap: 6px; padding-left: 8px; padding-right: 8px; }
+    .composer .send { width: 64px; }
+    .chat header { gap: 8px; padding: 0 10px; }
+    .chat header .me span { max-width: 96px; }
+    .online { padding: 2px 6px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- 进入页 -->
+<div id="joinView" class="join">
+  <form id="joinForm" class="card" autocomplete="off">
+    <h1>局域网聊天室</h1>
+    <p class="sub">输入名字即可加入，无需注册登录<br>仅在局域网内可访问</p>
+    <input id="nameInput" type="text" maxlength="40" placeholder="你的名字（最多 40 个字符）">
+    <button type="submit">进入聊天室</button>
+    <p class="tip" id="joinTip"></p>
+  </form>
+</div>
+
+<!-- 聊天页 -->
+<div id="chatView" class="chat" hidden>
+  <header>
+    <div class="title">局域网聊天室<i id="status" class="status" title="连接状态"></i></div>
+    <span id="online" class="online" hidden>在线 0 人</span>
+    <div class="me">
+      <span id="meName"></span>
+      <button id="renameBtn" type="button">改名</button>
+    </div>
+  </header>
+
+  <main id="messages" class="messages"></main>
+
+  <div id="uploadBar" class="upload-bar" hidden>
+    <span class="uptext" id="uploadText">正在上传…</span>
+    <span class="track"><i id="uploadFill"></i></span>
+  </div>
+
+  <div id="replyPreview" class="reply-preview" hidden>
+    <span class="reply-info">
+      <span class="reply-title" id="replyTitle"></span>
+      <span class="reply-body" id="replyBody"></span>
+    </span>
+    <button id="replyCancel" type="button" aria-label="取消回复">×</button>
+  </div>
+
+  <div id="attachPreview" class="attach-preview" hidden>
+    <span class="chip-icon" id="chipIcon">FILE</span>
+    <span class="chip-info">
+      <span class="chip-name" id="chipName"></span>
+      <span class="chip-meta" id="chipMeta"></span>
+    </span>
+    <button id="chipRemove" type="button" aria-label="移除附件">×</button>
+  </div>
+
+  <form id="composer" class="composer">
+    <button id="attachBtn" class="attach" type="button" aria-label="发送文件" title="发送图片 / 视频 / 代码 / Office / 压缩包 / APK·EXE·IPA">+</button>
+    <textarea id="input" rows="1" maxlength="2000" placeholder="输入消息…" aria-label="消息内容"></textarea>
+    <button class="send" type="submit">发送</button>
+  </form>
+
+  <input id="fileInput" type="file" hidden>
+</div>
+
+<!-- 改名弹层 -->
+<div id="renameModal" class="modal" hidden>
+  <div class="modal-card">
+    <h2>修改名字</h2>
+    <input id="renameInput" type="text" maxlength="40" placeholder="输入新的名字">
+    <p class="tip" id="renameTip"></p>
+    <div class="modal-actions">
+      <button id="renameCancel" class="ghost" type="button">取消</button>
+      <button id="renameSave" class="primary" type="button">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 右键 / 长按菜单 -->
+<div id="ctxMenu" class="ctx-menu" hidden>
+  <button id="ctxReply" type="button">回复</button>
+  <button id="ctxCopy" type="button">复制文字</button>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="socket.io/socket.io.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  var joinView = $('joinView'), chatView = $('chatView');
+  var joinForm = $('joinForm'), nameInput = $('nameInput'), joinTip = $('joinTip');
+  var meName = $('meName'), renameBtn = $('renameBtn'), statusEl = $('status');
+  var onlineEl = $('online');
+  var messagesEl = $('messages'), composer = $('composer'), inputEl = $('input');
+  var attachBtn = $('attachBtn'), fileInput = $('fileInput');
+  var uploadBar = $('uploadBar'), uploadFill = $('uploadFill'), uploadText = $('uploadText');
+  var attachPreview = $('attachPreview'), chipIcon = $('chipIcon');
+  var chipName = $('chipName'), chipMeta = $('chipMeta'), chipRemove = $('chipRemove');
+  var sendBtn = composer.querySelector('.send');
+  var replyPreview = $('replyPreview'), replyTitle = $('replyTitle');
+  var replyBody = $('replyBody'), replyCancel = $('replyCancel');
+  var ctxMenu = $('ctxMenu'), ctxReply = $('ctxReply'), ctxCopy = $('ctxCopy');
+  var renameModal = $('renameModal'), renameInput = $('renameInput');
+  var renameTip = $('renameTip'), renameSave = $('renameSave'), renameCancel = $('renameCancel');
+  var toastEl = $('toast');
+
+  var NAME_KEY = 'chat_name';
+  // 每个标签页一个会话标识：模型调用失败等提示只推给触发者本人
+  var CLIENT_ID = (function () {
+    try {
+      var id = sessionStorage.getItem('chat_client_id');
+      if (!id || !/^[A-Za-z0-9_-]{8,64}$/.test(id)) {
+        id = (Math.random().toString(16).slice(2) + Math.random().toString(16).slice(2) + Date.now().toString(16)).slice(0, 32);
+        sessionStorage.setItem('chat_client_id', id);
+      }
+      return id;
+    } catch (err) {
+      return 'c' + Math.random().toString(16).slice(2) + Date.now().toString(16);
+    }
+  })();
+  var config = null;
+  var extMap = {};
+  var textPreviewExts = [];
+  var socket = null;
+  var myName = '';
+  var joined = false;
+  var firstConnect = true;
+  var toastTimer = null;
+  var MAX_NAME = 40;
+  var MAX_TEXT = 2000;
+  var selectedFile = null;
+  var uploading = false;
+  // 当前引用回复的目标（发送成功后清空）
+  var replyTo = null;
+  // 右键菜单当前指向的消息
+  var ctxTarget = null;
+  var touchMenuAt = 0;
+  var pressTimer = null;
+  var pressStart = null;
+  var pressNode = null;
+  var suppressClick = false;
+  // 同一个消息 id 只渲染一次：实时广播与历史同步可能同时到达，避免出现重复气泡
+  var renderedIds = Object.create(null);
+
+  /* ---------- 通用工具 ---------- */
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      toastEl.classList.remove('show');
+      setTimeout(function () {
+        if (!toastEl.classList.contains('show')) toastEl.hidden = true;
+      }, 220);
+    }, 3000);
+  }
+
+  function fmtSize(bytes) {
+    if (!bytes) return '0 B';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / 1048576).toFixed(1) + ' MB';
+  }
+
+  function el(tag, className) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    return node;
+  }
+
+  /** 扩展名徽标：双段扩展名 .tar.gz 统一显示 TAR */
+  function extBadge(ext) {
+    if (!ext) return 'FILE';
+    if (ext === '.tar.gz') return 'TAR';
+    return ext.replace('.', '').slice(0, 4);
+  }
+
+  /* ---------- AI 消息的基础 Markdown 渲染（先转义，再生成受控标签） ---------- */
+
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, function (c) {
+      if (c === '&') return '&amp;';
+      if (c === '<') return '&lt;';
+      if (c === '>') return '&gt;';
+      if (c === '"') return '&quot;';
+      return '&#39;';
+    });
+  }
+
+  /** 只允许 http(s) 链接，javascript: / data: 等一律拒绝 */
+  function safeHref(url) {
+    var u = String(url || '').trim();
+    if (!/^https?:\/\//i.test(u)) return null;
+    return escapeHtml(u);
+  }
+
+  function linkTag(href, label) {
+    return '<a href="' + href + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
+  }
+
+  function renderInline(escapedText) {
+    var out = String(escapedText);
+    var codes = [];
+
+    // 行内代码优先占位，避免内部符号被当成 Markdown
+    out = out.replace(/`([^`\n]+)`/g, function (_, code) {
+      codes.push(code);
+      return '\u0001' + (codes.length - 1) + '\u0001';
+    });
+
+    // [文字](链接)
+    out = out.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, function (m, label, url) {
+      var href = safeHref(url.replace(/&amp;/g, '&'));
+      return href ? linkTag(href, label) : label;
+    });
+
+    // 裸链接
+    out = out.replace(/(^|[\s(（])(https?:\/\/[^\s<]+)/g, function (m, prefix, url) {
+      var trimmed = url.replace(/[)\]）。，、；：!?.,;:]+$/, '');
+      var tail = url.slice(trimmed.length);
+      var href = safeHref(trimmed);
+      if (!href) return m;
+      return prefix + linkTag(href, href) + tail;
+    });
+
+    out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    out = out.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+    out = out.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+    // 只有成对的 * 才当作斜体，单个 * 原样保留
+    out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+    out = out.replace(/(^|[^_\w])_([^_\n]+)_(?![_\w])/g, '$1<em>$2</em>');
+
+    out = out.replace(/\u0001(\d+)\u0001/g, function (_, i) {
+      return '<code>' + codes[Number(i)] + '</code>';
+    });
+    return out;
+  }
+
+  function renderMarkdown(raw) {
+    var src = String(raw || '').replace(/\r\n/g, '\n');
+    var codeBlocks = [];
+
+    // 代码块先抽出占位，最后统一转义输出
+    src = src.replace(/```([^\n`]*)\n?([\s\S]*?)```/g, function (_, lang, code) {
+      codeBlocks.push({ lang: String(lang).trim(), code: code.replace(/\n$/, '') });
+      return '\u0002B' + (codeBlocks.length - 1) + '\u0002';
+    });
+
+    var html = [];
+    var para = [];
+    var quote = [];
+    var list = null;
+
+    function flushPara() {
+      if (!para.length) return;
+      var body = renderInline(escapeHtml(para.join('\n'))).replace(/\n/g, '<br>');
+      html.push('<p>' + body + '</p>');
+      para = [];
+    }
+    function flushQuote() {
+      if (!quote.length) return;
+      var body = renderInline(escapeHtml(quote.join('\n'))).replace(/\n/g, '<br>');
+      html.push('<blockquote>' + body + '</blockquote>');
+      quote = [];
+    }
+    function flushList() {
+      if (!list) return;
+      var items = list.items.map(function (it) {
+        return '<li>' + renderInline(escapeHtml(it)) + '</li>';
+      }).join('');
+      html.push((list.type === 'ol' ? '<ol>' : '<ul>') + items + (list.type === 'ol' ? '</ol>' : '</ul>'));
+      list = null;
+    }
+    function flushAll() {
+      flushPara();
+      flushQuote();
+      flushList();
+    }
+
+    var lines = src.split('\n');
+    for (var i = 0; i < lines.length; i += 1) {
+      var line = lines[i];
+      var codeMark = line.trim().match(/^\u0002B(\d+)\u0002$/);
+      if (codeMark) {
+        flushAll();
+        var block = codeBlocks[Number(codeMark[1])];
+        var langClass = block.lang.replace(/[^a-zA-Z0-9+#-]/g, '');
+        html.push(
+          '<pre><code' + (langClass ? ' class="lang-' + langClass + '"' : '') + '>' +
+          escapeHtml(block.code) + '</code></pre>'
+        );
+        continue;
+      }
+      if (!line.trim()) {
+        flushAll();
+        continue;
+      }
+      if (/^>\s?/.test(line)) {
+        flushPara();
+        flushList();
+        quote.push(line.replace(/^>\s?/, ''));
+        continue;
+      }
+      flushQuote();
+
+      var ul = line.match(/^\s*[-*+]\s+(.*)$/);
+      var ol = line.match(/^\s*\d+[.)]\s+(.*)$/);
+      if (ul) {
+        flushPara();
+        if (!list || list.type !== 'ul') {
+          flushList();
+          list = { type: 'ul', items: [] };
+        }
+        list.items.push(ul[1]);
+        continue;
+      }
+      if (ol) {
+        flushPara();
+        if (!list || list.type !== 'ol') {
+          flushList();
+          list = { type: 'ol', items: [] };
+        }
+        list.items.push(ol[1]);
+        continue;
+      }
+      flushList();
+      para.push(line);
+    }
+    flushAll();
+    return html.join('');
+  }
+
+  function nearBottom() {
+    return messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 120;
+  }
+
+  function scrollToBottom() {
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function autoGrow() {
+    inputEl.style.height = 'auto';
+    inputEl.style.height = Math.min(inputEl.scrollHeight, 120) + 'px';
+  }
+
+  // 移动端键盘弹出/收起时视口高度会变化，保持最新消息可见，避免被键盘遮挡
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', function () {
+      if (nearBottom()) scrollToBottom();
+    });
+  }
+
+  /* ---------- 文件消息渲染 ---------- */
+
+  function isTextPreviewable(m) {
+    return !!m.ext && textPreviewExts.indexOf(m.ext) > -1;
+  }
+
+  function downloadLink(m, text) {
+    var a = el('a', 'dl');
+    a.href = m.downloadUrl;
+    a.setAttribute('download', m.fileName || '');
+    a.textContent = text;
+    return a;
+  }
+
+  function buildActions(m) {
+    var actions = el('div', 'actions');
+    var label = el('span', 'label');
+    label.textContent = (m.fileName || '文件') + ' · ' + fmtSize(m.size);
+    actions.appendChild(label);
+    if (m.ext === '.pdf') {
+      var open = el('a', '');
+      open.href = m.url;
+      open.target = '_blank';
+      open.rel = 'noopener';
+      open.textContent = '新窗口打开';
+      actions.appendChild(open);
+    }
+    actions.appendChild(downloadLink(m, '下载'));
+    return actions;
+  }
+
+  function buildFileCard(m) {
+    var card = el('a', 'file-card');
+    card.href = m.downloadUrl;
+    card.setAttribute('download', m.fileName || '');
+
+    var badge = el('span', 'badge');
+    badge.textContent = extBadge(m.ext);
+
+    var info = el('span', 'info');
+    var fname = el('span', 'fname');
+    fname.textContent = m.fileName || '文件';
+    var fmeta = el('span', 'fmeta');
+    fmeta.textContent = (m.typeLabel || '文件') + ' · ' + fmtSize(m.size) + ' · 点击下载';
+    info.appendChild(fname);
+    info.appendChild(fmeta);
+
+    card.appendChild(badge);
+    card.appendChild(info);
+    return card;
+  }
+
+  function buildTextPreview(m) {
+    var wrap = el('div', 'preview');
+    var pre = el('pre', 'preview-body');
+    pre.textContent = '正在加载预览…';
+    var toggle = el('button', 'toggle');
+    toggle.type = 'button';
+    toggle.textContent = '展开全部';
+    toggle.hidden = true;
+    toggle.addEventListener('click', function () {
+      var expanded = wrap.classList.toggle('expanded');
+      toggle.textContent = expanded ? '收起' : '展开全部';
+    });
+    wrap.appendChild(pre);
+    wrap.appendChild(toggle);
+
+    fetch(m.url, { cache: 'force-cache' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('request failed');
+        var len = Number(res.headers.get('content-length') || 0);
+        if (len > 300 * 1024) return null;
+        return res.text();
+      })
+      .then(function (text) {
+        if (text === null) {
+          pre.textContent = '文件较大，请下载后查看';
+          return;
+        }
+        pre.textContent = text.length > 200000
+          ? text.slice(0, 200000) + '\n…（内容过长已截断，请下载查看完整内容）'
+          : text;
+        if (pre.scrollHeight > pre.clientHeight + 6) toggle.hidden = false;
+        if (nearBottom()) scrollToBottom();
+      })
+      .catch(function () {
+        pre.textContent = '预览加载失败，请直接下载查看';
+      });
+
+    return wrap;
+  }
+
+  function buildMedia(m) {
+    if (m.type === 'image') {
+      var img = el('img', '');
+      img.src = m.url;
+      img.alt = m.fileName || '图片';
+      img.loading = 'lazy';
+      img.addEventListener('load', function () {
+        if (nearBottom()) scrollToBottom();
+      });
+      var link = el('a', '');
+      link.href = m.url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.appendChild(img);
+      return link;
+    }
+    var video = el('video', '');
+    video.src = m.url;
+    video.controls = true;
+    video.preload = 'metadata';
+    video.playsInline = true;
+    video.addEventListener('loadedmetadata', function () {
+      if (nearBottom()) scrollToBottom();
+    });
+    return video;
+  }
+
+  function buildFileBody(m) {
+    var box = el('div', 'body file');
+    var media = el('div', 'file-media');
+
+    // 文字 + 附件属于同一条消息：先显示文字，下面紧跟附件
+    if (m.text) {
+      var caption = el('div', 'text');
+      caption.textContent = m.text;
+      box.appendChild(caption);
+    }
+
+    if (m.type === 'image' || m.type === 'video') {
+      media.appendChild(buildMedia(m));
+      box.appendChild(media);
+      box.appendChild(buildActions(m));
+      return box;
+    }
+
+    if (m.ext === '.pdf') {
+      var frame = el('iframe', 'pdf-frame');
+      frame.src = m.url;
+      frame.loading = 'lazy';
+      frame.title = m.fileName || 'PDF 预览';
+      media.appendChild(frame);
+      box.appendChild(media);
+      box.appendChild(buildActions(m));
+      return box;
+    }
+
+    if (isTextPreviewable(m)) {
+      media.appendChild(buildTextPreview(m));
+      box.appendChild(media);
+      box.appendChild(buildActions(m));
+      return box;
+    }
+
+    box.appendChild(buildFileCard(m));
+    return box;
+  }
+
+  /** 回复标记：显示在消息下方的一行小字 */
+  function buildReplyHint(m) {
+    if (!m.reply || !m.reply.name) return null;
+    var hint = el('div', 'reply-hint');
+    hint.appendChild(document.createTextNode('回复 '));
+    var who = el('span', 'who');
+    who.textContent = m.reply.name;
+    hint.appendChild(who);
+    hint.appendChild(document.createTextNode('：' + (m.reply.excerpt || '')));
+    return hint;
+  }
+
+  function buildMessage(m) {
+    var wrap = el('div', 'msg' + (m.name === myName ? ' own' : ''));
+    wrap.__msg = m;
+
+    var meta = el('div', 'meta');
+    var nameEl = el('span', 'name');
+    nameEl.textContent = m.name;
+    var timeEl = el('span', 'time');
+    timeEl.textContent = m.time;
+    meta.appendChild(nameEl);
+    meta.appendChild(timeEl);
+
+    wrap.appendChild(meta);
+
+    if (m.type === 'text') {
+      var body = el('div', 'body');
+      var text = el('div', 'text');
+      if (m.ai) {
+        // 只有 AI 消息渲染 Markdown；普通用户消息始终按原文显示
+        text.className = 'text md';
+        text.innerHTML = renderMarkdown(m.text);
+      } else {
+        text.textContent = m.text;
+      }
+      body.appendChild(text);
+      wrap.appendChild(body);
+    } else {
+      wrap.appendChild(buildFileBody(m));
+    }
+
+    var hint = buildReplyHint(m);
+    if (hint) wrap.appendChild(hint);
+    return wrap;
+  }
+
+  /** 按 id 去重，保证每条消息在页面上只出现一次 */
+  function appendMessage(m) {
+    if (!m) return false;
+    if (m.id !== undefined && m.id !== null) {
+      var key = String(m.id);
+      if (renderedIds[key]) return false;
+      renderedIds[key] = true;
+    }
+    messagesEl.appendChild(buildMessage(m));
+    return true;
+  }
+
+  async function loadHistory() {
+    var res = await fetch('api/messages', { cache: 'no-store' });
+    if (!res.ok) throw new Error('history failed');
+    var data = await res.json();
+    renderedIds = Object.create(null);
+    messagesEl.textContent = '';
+    (data.messages || []).forEach(appendMessage);
+    scrollToBottom();
+  }
+
+  /* ---------- 引用回复 / 右键 · 长按菜单 ---------- */
+
+  function summarize(raw) {
+    var oneLine = String(raw || '').replace(/\s+/g, ' ').trim();
+    var chars = Array.from(oneLine);
+    return chars.length > 60 ? chars.slice(0, 60).join('') + '…' : oneLine;
+  }
+
+  function startReply(m) {
+    if (!m) return;
+    var raw = m.type === 'text' ? m.text : (m.fileName || '文件');
+    replyTo = { id: m.id, name: m.name, excerpt: summarize(raw) };
+    replyTitle.textContent = '回复 ' + m.name;
+    replyBody.textContent = replyTo.excerpt;
+    replyPreview.hidden = false;
+    inputEl.focus();
+  }
+
+  function clearReply() {
+    replyTo = null;
+    replyPreview.hidden = true;
+    replyTitle.textContent = '';
+    replyBody.textContent = '';
+  }
+
+  replyCancel.addEventListener('click', function () {
+    clearReply();
+    inputEl.focus();
+  });
+
+  function legacyCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      document.body.appendChild(ta);
+      ta.select();
+      var done = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return done;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function copyText(text) {
+    if (!text) return;
+    var done = function () { toast('已复制到剪贴板'); };
+    var failed = function () { toast('复制失败，请手动选择文字'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () {
+        if (legacyCopy(text)) done(); else failed();
+      });
+      return;
+    }
+    if (legacyCopy(text)) done(); else failed();
+  }
+
+  function messageNodeOf(target) {
+    var node = target;
+    while (node && node !== messagesEl) {
+      if (node.classList && node.classList.contains('msg')) return node;
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  /** 视频区域使用原生控件，右键 / 长按不弹自定义菜单 */
+  function isVideoTarget(target) {
+    var node = target;
+    while (node && node !== messagesEl) {
+      if (node.nodeName === 'VIDEO') return true;
+      node = node.parentNode;
+    }
+    return false;
+  }
+
+  function closeCtxMenu() {
+    ctxMenu.hidden = true;
+    ctxTarget = null;
+  }
+
+  function openCtxMenu(m, x, y) {
+    if (!m) return;
+    ctxTarget = m;
+    ctxCopy.hidden = !m.text;
+    ctxMenu.hidden = false;
+    var rect = ctxMenu.getBoundingClientRect();
+    var left = Math.min(x, window.innerWidth - rect.width - 8);
+    var top = y;
+    if (top + rect.height > window.innerHeight - 8) top = y - rect.height; // 靠近底部时向上展开
+    ctxMenu.style.left = Math.max(8, left) + 'px';
+    ctxMenu.style.top = Math.max(8, top) + 'px';
+  }
+
+  ctxReply.addEventListener('click', function () {
+    var m = ctxTarget;
+    closeCtxMenu();
+    startReply(m);
+  });
+
+  ctxCopy.addEventListener('click', function () {
+    var m = ctxTarget;
+    closeCtxMenu();
+    if (m && m.text) copyText(m.text);
+  });
+
+  // 桌面端：右键消息
+  messagesEl.addEventListener('contextmenu', function (e) {
+    var node = messageNodeOf(e.target);
+    if (!node || isVideoTarget(e.target)) return;
+    e.preventDefault();
+    if (Date.now() - touchMenuAt < 800) return; // 长按已经弹出菜单
+    openCtxMenu(node.__msg, e.clientX, e.clientY);
+  });
+
+  // 移动端：长按消息（系统选字菜单已在 .msg 上屏蔽）
+  function cancelPress() {
+    if (pressTimer) {
+      clearTimeout(pressTimer);
+      pressTimer = null;
+    }
+    pressNode = null;
+    pressStart = null;
+  }
+
+  messagesEl.addEventListener('touchstart', function (e) {
+    cancelPress();
+    if (e.touches.length !== 1 || isVideoTarget(e.target)) return;
+    var node = messageNodeOf(e.target);
+    if (!node || !node.__msg) return;
+    pressNode = node;
+    pressStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    pressTimer = setTimeout(function () {
+      pressTimer = null;
+      if (!pressNode || !pressStart) return;
+      touchMenuAt = Date.now();
+      suppressClick = true;
+      openCtxMenu(pressNode.__msg, pressStart.x, pressStart.y);
+    }, 480);
+  }, { passive: true });
+
+  messagesEl.addEventListener('touchmove', function (e) {
+    if (!pressTimer || !pressStart) return;
+    var t = e.touches[0];
+    if (Math.abs(t.clientX - pressStart.x) > 10 || Math.abs(t.clientY - pressStart.y) > 10) cancelPress();
+  }, { passive: true });
+
+  messagesEl.addEventListener('touchend', cancelPress);
+  messagesEl.addEventListener('touchcancel', cancelPress);
+
+  // 长按后阻止一次点击（避免误触链接 / 下载）
+  messagesEl.addEventListener('click', function (e) {
+    if (!suppressClick) return;
+    suppressClick = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
+  document.addEventListener('click', function (e) {
+    if (ctxMenu.hidden || ctxMenu.contains(e.target)) return;
+    closeCtxMenu();
+  }, true);
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !ctxMenu.hidden) closeCtxMenu();
+  });
+
+  window.addEventListener('resize', function () {
+    if (!ctxMenu.hidden) closeCtxMenu();
+  });
+
+  messagesEl.addEventListener('scroll', function () {
+    if (!ctxMenu.hidden) closeCtxMenu();
+  }, { passive: true });
+
+  /* ---------- 实时连接 ---------- */
+
+  function connect() {
+    socket = io({ reconnectionDelayMax: 5000 });
+
+    socket.on('connect', function () {
+      statusEl.className = 'status on';
+      socket.emit('chat:identify', { clientId: CLIENT_ID });
+      if (!firstConnect && joined) {
+        loadHistory().catch(function () {
+          toast('重新同步消息失败，请刷新页面');
+        });
+      }
+      firstConnect = false;
+    });
+
+    socket.on('disconnect', function () {
+      statusEl.className = 'status off';
+    });
+
+    socket.on('connect_error', function () {
+      statusEl.className = 'status off';
+    });
+
+    // 在线人数由服务端统计并广播，连接 / 断开都会实时推送
+    socket.on('chat:online', function (data) {
+      var count = data && typeof data.count === 'number' ? data.count : 0;
+      onlineEl.textContent = '在线 ' + count + ' 人';
+      onlineEl.hidden = false;
+    });
+
+    // 只发给本人的提示（隐藏指令结果、模型调用失败等），不进入聊天记录
+    socket.on('chat:notice', function (data) {
+      if (data && data.text) toast(data.text);
+    });
+
+    socket.on('chat:message', function (m) {
+      var stick = nearBottom();
+      var added = appendMessage(m);
+      if (added && stick) scrollToBottom();
+    });
+  }
+
+  /* ---------- 发送消息 ---------- */
+
+  function scrollAfterSend() {
+    scrollToBottom();
+    requestAnimationFrame(function () {
+      scrollToBottom();
+      setTimeout(scrollToBottom, 120);
+    });
+  }
+
+  function clearComposer() {
+    inputEl.value = '';
+    autoGrow();
+    selectedFile = null;
+    renderChip();
+    clearReply();
+  }
+
+  function sendText(text) {
+    if (!socket || !socket.connected) {
+      toast('连接已断开，正在重连，请稍后重试');
+      return;
+    }
+    var payload = { name: myName, text: text, replyTo: replyTo ? replyTo.id : null };
+    socket.emit('chat:send', payload, function (resp) {
+      if (resp && resp.ok) {
+        if (resp.notice) toast(resp.notice);
+        clearComposer();
+        scrollAfterSend();
+        inputEl.focus();
+      } else {
+        toast((resp && resp.error) || '发送失败');
+      }
+    });
+  }
+
+  composer.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (uploading) return;
+
+    var text = inputEl.value.replace(/\s+$/, '');
+    if (!text.trim() && !selectedFile) return;
+
+    if (text.length > MAX_TEXT) {
+      toast('消息不能超过 ' + MAX_TEXT + ' 个字符');
+      return;
+    }
+
+    if (selectedFile) {
+      var check = checkFile(selectedFile);
+      if (!check.ok) {
+        toast(check.error);
+        return;
+      }
+      uploadFile(selectedFile, text.trim());
+    } else {
+      sendText(text);
+    }
+  });
+
+  inputEl.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      if (composer.requestSubmit) composer.requestSubmit();
+      else composer.dispatchEvent(new Event('submit', { cancelable: true }));
+    }
+  });
+
+  inputEl.addEventListener('input', autoGrow);
+
+  /* ---------- 选择 / 上传附件 ---------- */
+
+  attachBtn.addEventListener('click', function () {
+    fileInput.click();
+  });
+
+  fileInput.addEventListener('change', function () {
+    var file = fileInput.files && fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    var check = checkFile(file);
+    if (!check.ok) {
+      toast(check.error);
+      return;
+    }
+    selectedFile = file;
+    renderChip();
+    inputEl.focus();
+  });
+
+  chipRemove.addEventListener('click', function () {
+    selectedFile = null;
+    renderChip();
+    inputEl.focus();
+  });
+
+  function extOf(name) {
+    var lower = String(name || '').toLowerCase();
+    if (lower.slice(-7) === '.tar.gz') return '.tar.gz';
+    var dot = lower.lastIndexOf('.');
+    return dot > -1 ? lower.slice(dot) : '';
+  }
+
+  function checkFile(file) {
+    var ext = extOf(file.name);
+    var rule = extMap[ext];
+    if (!rule) {
+      return { ok: false, error: ext ? ('不支持上传 ' + ext + ' 类型的文件') : '不支持上传该文件（缺少扩展名）' };
+    }
+    if (file.size > rule.limit) {
+      return { ok: false, error: rule.label + '不能超过 ' + (rule.limit / 1048576) + 'MB' };
+    }
+    return { ok: true, rule: rule, ext: ext };
+  }
+
+  function renderChip() {
+    if (!selectedFile) {
+      attachPreview.hidden = true;
+      chipName.textContent = '';
+      chipMeta.textContent = '';
+      return;
+    }
+    var check = checkFile(selectedFile);
+    var ext = extOf(selectedFile.name);
+    chipIcon.textContent = extBadge(ext);
+    chipName.textContent = selectedFile.name;
+    chipMeta.textContent = (check.ok ? check.rule.label : '文件') + ' · ' + fmtSize(selectedFile.size);
+    attachPreview.hidden = false;
+  }
+
+  function showProgress(ratio, fileName) {
+    uploadBar.hidden = false;
+    uploadFill.style.width = Math.round(ratio * 100) + '%';
+    uploadText.textContent = '正在上传 ' + fileName + '  ' + Math.round(ratio * 100) + '%';
+  }
+
+  function hideProgress() {
+    uploadBar.hidden = true;
+    uploadFill.style.width = '0%';
+  }
+
+  /** 文字 + 附件一起提交，服务端校验通过才会作为一条消息写入 */
+  function uploadFile(file, text) {
+    if (uploading) return;
+    uploading = true;
+    if (sendBtn) sendBtn.disabled = true;
+
+    var fd = new FormData();
+    fd.append('name', myName);
+    fd.append('clientId', CLIENT_ID);
+    if (text) fd.append('text', text);
+    if (replyTo) fd.append('replyTo', String(replyTo.id));
+    fd.append('file', file);
+
+    var finishUpload = function () {
+      uploading = false;
+      if (sendBtn) sendBtn.disabled = false;
+      hideProgress();
+    };
+
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', 'api/upload');
+    xhr.upload.onprogress = function (e) {
+      if (e.lengthComputable) showProgress(e.loaded / e.total, file.name);
+    };
+    xhr.onload = function () {
+      finishUpload();
+      var data = null;
+      try { data = JSON.parse(xhr.responseText); } catch (err) { data = null; }
+      if (xhr.status >= 200 && xhr.status < 300 && data && data.ok) {
+        if (data.notice) toast(data.notice);
+        clearComposer();
+        scrollAfterSend();
+        inputEl.focus();
+        return;
+      }
+      // 失败时保留已经输入的文字和已选附件，方便直接重试
+      toast((data && data.error) || ('发送失败（HTTP ' + xhr.status + '）'));
+    };
+    xhr.onerror = function () {
+      finishUpload();
+      toast('发送失败，请检查网络后重试');
+    };
+    showProgress(0, file.name);
+    xhr.send(fd);
+  }
+
+  /* ---------- 改名 ---------- */
+
+  function openRename() {
+    renameInput.value = myName;
+    renameTip.textContent = '';
+    renameModal.hidden = false;
+    renameInput.focus();
+    renameInput.select();
+  }
+
+  function closeRename() {
+    renameModal.hidden = true;
+  }
+
+  renameBtn.addEventListener('click', openRename);
+  renameCancel.addEventListener('click', closeRename);
+
+  renameModal.addEventListener('click', function (e) {
+    if (e.target === renameModal) closeRename();
+  });
+
+  renameInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      renameSave.click();
+    } else if (e.key === 'Escape') {
+      closeRename();
+    }
+  });
+
+  renameSave.addEventListener('click', function () {
+    var name = renameInput.value.replace(/\s+/g, ' ').trim();
+    if (!name) {
+      renameTip.textContent = '请输入名字';
+      return;
+    }
+    if (name.length > MAX_NAME) {
+      renameTip.textContent = '名字不能超过 ' + MAX_NAME + ' 个字符';
+      return;
+    }
+    if (name === myName) {
+      closeRename();
+      return;
+    }
+    myName = name;
+    try { localStorage.setItem(NAME_KEY, name); } catch (err) { /* ignore */ }
+    meName.textContent = name;
+    closeRename();
+    toast('名字已改为 ' + name + '，之后的消息将使用新名字发送');
+  });
+
+  /* ---------- 进入聊天 ---------- */
+
+  async function enterChat(name) {
+    myName = name;
+    joined = true;
+    meName.textContent = name;
+    joinView.hidden = true;
+    chatView.hidden = false;
+    if (!socket) connect();
+    try {
+      await loadHistory();
+    } catch (err) {
+      toast('历史消息加载失败，请刷新页面重试');
+    }
+    autoGrow();
+    inputEl.focus();
+    scrollToBottom();
+  }
+
+  joinForm.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var name = nameInput.value.replace(/\s+/g, ' ').trim();
+    if (!name) {
+      joinTip.textContent = '请输入名字';
+      return;
+    }
+    if (name.length > MAX_NAME) {
+      joinTip.textContent = '名字不能超过 ' + MAX_NAME + ' 个字符';
+      return;
+    }
+    joinTip.textContent = '';
+    try { localStorage.setItem(NAME_KEY, name); } catch (err) { /* ignore */ }
+    await enterChat(name);
+  });
+
+  /* ---------- 初始化 ---------- */
+
+  (async function init() {
+    try {
+      var res = await fetch('api/config', { cache: 'no-store' });
+      config = await res.json();
+    } catch (err) {
+      joinTip.textContent = '无法连接服务器，请稍后刷新页面重试';
+      return;
+    }
+
+    MAX_NAME = config.maxNameLength || 40;
+    MAX_TEXT = config.maxTextLength || 2000;
+    textPreviewExts = config.textPreviewExts || [];
+    nameInput.maxLength = MAX_NAME;
+    renameInput.maxLength = MAX_NAME;
+    inputEl.maxLength = config.maxTextLength || 2000;
+
+    var accepts = [];
+    Object.keys(config.upload || {}).forEach(function (type) {
+      var rule = config.upload[type];
+      (rule.exts || []).forEach(function (ext) {
+        extMap[ext] = rule;
+        accepts.push(ext);
+      });
+    });
+    fileInput.accept = accepts.join(',');
+
+    var saved = '';
+    try { saved = localStorage.getItem(NAME_KEY) || ''; } catch (err) { saved = ''; }
+    if (saved) {
+      nameInput.value = saved;
+      await enterChat(saved);
+    } else {
+      nameInput.focus();
+    }
+  })();
+})();
+</script>
+</body>
+</html>
